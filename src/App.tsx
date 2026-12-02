@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import {
   Activity, ArrowUp, Check, Code2, Command, ExternalLink, FileCode2, Folder,
-  Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2,
+  Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2, MessageSquare, Monitor,
   MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Sparkles, Terminal, X
 } from "lucide-react";
 
@@ -32,6 +32,7 @@ export function App(){
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [active,setActive]=useState<WindowId>("studio");
+  const [activePage,setActivePage]=useState<"work"|"desktop">("work");
   const [windows,setWindows]=useState<DesktopWindow[]>([
     {id:"studio",title:"Business Studio",icon:"studio",minimized:false,maximized:false,z:4},
     {id:"library",title:"Library",icon:"library",minimized:true,maximized:false,z:3},
@@ -66,6 +67,7 @@ export function App(){
   useEffect(()=>{void refresh();},[session?.user?.id]);
 
   const open=(id:WindowId)=>{
+    setActivePage("desktop");
     setActive(id);
     setWindows(old=>old.map(w=>w.id===id?{...w,minimized:false,z:Math.max(...old.map(x=>x.z))+1}:w));
   };
@@ -94,7 +96,6 @@ export function App(){
     }).select("*").single();
     if(error){setNotice(error.message);setBusy(false);await refresh();return;}
     setMessages(old=>[...old,{id:crypto.randomUUID(),role:"tool",content:"Job queued. Checking trial or subscription credits…",payload:{job_id:job.id,status:"queued"}}]);
-    open("console");
     const {data:run,error:runError}=await supabase.functions.invoke("process-agent-jobs",{body:{job_id:job.id}});
     if(runError)setNotice(runError.message);
     else if(run?.results?.[0]?.status==="failed")setNotice(run.results[0].error);
@@ -127,14 +128,14 @@ export function App(){
 
   return <div className="app-shell">
     <header className="topbar"><div className="brand compact"><div className="brand-mark">A</div><span>AETHER <i>DESK</i></span></div>
-      <div className="top-center"><span className="crumb">WORKSPACE</span><span className="slash">/</span><strong>{workspace?.name??"Loading workspace"}</strong></div>
+      <div className="top-center"><div className="page-switch" role="tablist" aria-label="Workspace pages"><button type="button" role="tab" aria-selected={activePage==="work"} className={activePage==="work"?"selected":""} onClick={()=>setActivePage("work")}><MessageSquare size={14}/> Work</button><button type="button" role="tab" aria-selected={activePage==="desktop"} className={activePage==="desktop"?"selected":""} onClick={()=>setActivePage("desktop")}><Monitor size={14}/> Desktop</button></div><span className="workspace-name">{workspace?.name??"Loading workspace"}</span></div>
       <div className="top-actions"><div className="plan-chip"><span className="pulse"/>{profile?.plan_tier==="pro"?"PRO PLAN":"TRIAL"} <b>{remaining} RUNS</b></div><button className="icon-btn" title="Settings"><Settings2 size={17}/></button><button className="avatar" onClick={signOut} title="Sign out">{session.user.email?.[0]?.toUpperCase()??"U"}</button></div>
     </header>
     <aside className="rail">
       <button className="rail-btn selected" title="Workspace"><LayoutGrid size={18}/></button><button className="rail-btn" onClick={()=>open("studio")} title="Studio"><Sparkles size={18}/></button><button className="rail-btn" onClick={()=>open("library")} title="Library"><Library size={18}/></button><button className="rail-btn" onClick={()=>open("browser")} title="Browser"><Globe2 size={18}/></button><button className="rail-btn" onClick={()=>open("console")} title="Console"><Terminal size={18}/></button><div className="rail-bottom"><button className="rail-btn" onClick={signOut} title="Sign out"><MoreHorizontal size={18}/></button></div>
     </aside>
-    <main className="workspace">
-      <section className="chat-pane">
+    <main className={`workspace page-${activePage}`}>
+      {activePage==="work"&&<section className="chat-pane">
         <div className="chat-head"><div><div className="eyebrow">AETHER AGENT <span className="live-dot"/></div><h2>What are we building?</h2></div><button className="subtle-btn" onClick={()=>{setMessages([]);}}><Plus size={15}/> New chat</button></div>
         <div className="chat-scroll">
           {messages.length===0?<div className="welcome">
@@ -146,8 +147,8 @@ export function App(){
         </div>
         <form className="composer" onSubmit={send}><div className="composer-top"><input value={businessName} onChange={e=>setBusinessName(e.target.value)} placeholder="Business name (optional)"/><span>CONTEXT</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe the business you want to create…" rows={3}/><div className="composer-bottom"><span><Command size={13}/> Enter to send</span><button className="send-btn" disabled={busy||!prompt.trim()||!workspace}><ArrowUp size={17}/></button></div></form>
         <div className="chat-disclaimer">AI-generated plans and code require human review before launch.</div>
-      </section>
-      <section className="desktop-pane">
+      </section>}
+      {activePage==="desktop"&&<section className="desktop-pane">
         <div className="desktop-toolbar"><div><span className="eyebrow">YOUR DESKTOP</span><span className="desktop-label">Workspace / Home</span></div><button className="icon-btn" onClick={()=>open("console")}><Activity size={16}/></button></div>
         <div className="desktop-canvas">
           <div className="desktop-grid">
@@ -172,7 +173,7 @@ export function App(){
           <div className="desktop-watermark"><div className="watermark-a">A</div><span>BUILD WITH INTENT.</span></div>
         </div>
         <div className="taskbar"><button className="task-home"><Command size={16}/></button><div className="task-apps">{windows.map(w=><button key={w.id} title={w.title} aria-label={w.title} className={`task-app ${active===w.id&&!w.minimized?"active":""} ${w.minimized?"dim":""}`} onClick={()=>w.minimized?open(w.id):active===w.id?minimize(w.id):open(w.id)}>{w.id==="studio"?<Sparkles size={15}/>:w.id==="library"?<Library size={15}/>:w.id==="browser"?<Globe2 size={15}/>:<Terminal size={15}/>}<span>{w.title}</span></button>)}</div><div className="task-status"><span className="live-dot"/>{busy?"AGENT WORKING":"ALL SYSTEMS IDLE"}<span className="task-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div></div>
-      </section>
+      </section>}
     </main>
     <footer className="statusbar"><span><span className="live-dot"/> CONNECTED</span><span>{profile?.plan_tier==="trial"?`TRIAL · ${trialDays} DAYS LEFT`:String(profile?.plan_tier??"ACCOUNT")}</span><span>{remaining} RUN CREDITS</span><span className="status-right">AETHER DESK / 0.1.0</span></footer>
   </div>;
