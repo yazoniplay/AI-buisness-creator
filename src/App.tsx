@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
 import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import {
-  Activity, ArrowUp, Check, Cloud, Code2, Command, ExternalLink, FileCode2, Folder,
+  Activity, ArrowUp, Check, Code2, Command, ExternalLink, FileCode2, Folder,
   Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2, MessageSquare, Monitor,
   ChevronDown, Copy, FilePlus2, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Terminal, Trash2, UserRound, X
 } from "lucide-react";
@@ -258,7 +258,7 @@ export function App(){
         <div className="chat-head"><div className="chat-heading-group"><button className="sidebar-toggle" onClick={()=>setWorkSidebarOpen(v=>!v)} title={workSidebarOpen?"Collapse sidebar":"Expand sidebar"} aria-label={workSidebarOpen?"Collapse sidebar":"Expand sidebar"}>{workSidebarOpen?<PanelLeftClose size={17}/>:<PanelLeftOpen size={17}/>}</button><div><div className="eyebrow">AETHER AGENT <span className="live-dot"/></div><h2>{threads.find(t=>t.id===activeThreadId)?.title??"What are we building?"}</h2></div></div><button className="subtle-btn" onClick={()=>void createThread()}><Plus size={15}/> New chat</button></div>
         <div className="chat-scroll">
           {messages.length===0?<div className="welcome">
-            <div className="agent-orb"><Cloud size={29}/></div><h3>Build a business that runs on its own.</h3><p>Meet Aether, the AI employee who turns your idea into a practical business starter kit. Start with a prompt, then shape every deliverable.</p>
+            <div className="agent-orb"><Sparkles size={25}/></div><h3>Build a business that runs on its own.</h3><p>Meet Aether, the AI employee who turns your idea into a practical business starter kit. Start with a prompt, then shape every deliverable.</p>
             <div className="suggestions"><button onClick={()=>setPrompt("I have an idea. Help me validate it and turn it into a business.")}>I have an idea <ArrowUp size={13}/></button><button onClick={()=>setPrompt("I already have a website. Help me improve the business behind it.")}>I have a website <ArrowUp size={13}/></button><button onClick={()=>setPrompt("Surprise me with a realistic business opportunity based on an underserved customer problem.")}>Surprise me <ArrowUp size={13}/></button></div>
           </div>:messages.map(m=><div className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role==="user"?"Y":m.role==="tool"?<Terminal size={14}/>:<Sparkles size={14}/>}</div><div className="message-body"><div className="message-meta"><div className="message-role">{m.role==="user"?"YOU":m.role==="tool"?"AGENT ACTIVITY":"AETHER"}</div><button className="message-action" title="Copy message" aria-label="Copy message" onClick={()=>void navigator.clipboard.writeText(m.content).catch(()=>setNotice("Clipboard access was blocked by the browser."))}><Copy size={13}/></button></div><p>{m.content}</p>{m.payload&&<div className="tool-meta"><span>{String(m.payload.status??"event").toUpperCase()}</span>{Boolean(m.payload.job_id)&&<code>{String(m.payload.job_id).slice(0,8)}</code>}</div>}</div></div>)}
           {busy&&<div className="thinking"><span/><span/><span/> <small>Working through the business build…</small></div>}
