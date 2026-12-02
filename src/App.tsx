@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import {
   Activity, ArrowUp, Check, Code2, Command, ExternalLink, FileCode2, Folder,
   Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2, MessageSquare, Monitor,
-  ChevronDown, Clock3, Copy, FilePlus2, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Terminal, Trash2, UserRound, X
+  ChevronDown, Copy, FilePlus2, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Terminal, Trash2, UserRound, X
 } from "lucide-react";
 
 type WindowId="studio"|"library"|"browser"|"console";
