@@ -70,7 +70,11 @@ export function App(){
       supabase.from("library_items").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
       supabase.from("business_kits").select("*").eq("user_id",uid).order("created_at",{ascending:false}).limit(10)
     ]);
-    setProfile(p);setWorkspace(w);setThreads((t??[]) as Thread[]);setItems(l??[]);setKits(k??[]);
+    setProfile(p);setWorkspace(w);
+    if(w?.desktop_state?.windowPositions)setWindowPositions(old=>({...old,...w.desktop_state.windowPositions}));
+    if(Array.isArray(w?.desktop_state?.windows))setWindows(old=>old.map(item=>{const saved=w.desktop_state.windows.find((entry:any)=>entry.id===item.id);return saved?{...item,minimized:!!saved.minimized,maximized:!!saved.maximized,closed:!!saved.closed}:item;}));
+    if(w?.desktop_state?.activeWindow&&["studio","library","browser","console"].includes(w.desktop_state.activeWindow))setActive(w.desktop_state.activeWindow);
+    setThreads((t??[]) as Thread[]);setItems(l??[]);setKits(k??[]);
     const latest=k?.[0]; if(latest)setPreview(latest.storefront_code??"");
     if(w){
       let list=(t??[]) as Thread[];
@@ -88,6 +92,22 @@ export function App(){
     }
   };
   useEffect(()=>{void refresh();},[session?.user?.id]);
+  useEffect(()=>{
+    if(!supabase||!workspace?.id)return;
+    const timer=window.setTimeout(()=>{
+      void supabase.from("workspaces").update({desktop_state:{windowPositions,windows:windows.map(w=>({id:w.id,minimized:w.minimized,maximized:w.maximized,closed:w.closed})),activeWindow:active}}).eq("id",workspace.id);
+    },450);
+    return ()=>window.clearTimeout(timer);
+  },[workspace?.id,windowPositions,windows,active]);
+  useEffect(()=>{
+    const onKeyDown=(event:KeyboardEvent)=>{
+      if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();void createThread();}
+      if(event.key==="Escape"){setStartOpen(false);setProfileOpen(false);}
+      if(event.altKey&&event.key==="F4"&&activePage==="desktop"){event.preventDefault();closeWindow(active);}
+    };
+    window.addEventListener("keydown",onKeyDown);
+    return ()=>window.removeEventListener("keydown",onKeyDown);
+  },[session?.user?.id,workspace?.id,activePage,active]);
 
   const open=(id:WindowId)=>{
     setActivePage("desktop");setActive(id);setStartOpen(false);
@@ -237,7 +257,7 @@ export function App(){
             <button onClick={()=>open("console")}><div className="desktop-icon console-icon"><Terminal size={21}/></div><span>Agent Console</span></button>
           </div>
           {windows.filter(w=>!w.minimized&&!w.closed).map(w=><section key={w.id} className={`app-window ${w.maximized?"maximized":""} ${w.id===active?"focused":""}`} style={{zIndex:w.z,...(w.maximized?{}:{left:`${windowPositions[w.id].x}%`,top:`${windowPositions[w.id].y}%`,width:`${windowPositions[w.id].width}%`,height:`${windowPositions[w.id].height}%`})}} onMouseDown={()=>open(w.id)}>
-            <div className="window-titlebar" onPointerDown={e=>startWindowDrag(e,w.id)} onPointerMove={e=>moveWindow(e,w.id)} onPointerUp={()=>setDragState(null)} onPointerCancel={()=>setDragState(null)}><div className="window-name"><span className="window-symbol">{w.id==="studio"?<Sparkles size={14}/>:w.id==="library"?<Library size={14}/>:w.id==="browser"?<Globe2 size={14}/>:<Terminal size={14}/>}</span>{appMeta[w.id].title}</div><div className="window-controls"><button onClick={e=>{e.stopPropagation();minimize(w.id)}}><Minimize2 size={13}/></button><button onClick={e=>{e.stopPropagation();toggleMax(w.id)}}><Maximize2 size={13}/></button><button title="Close window" aria-label="Close window" onClick={e=>{e.stopPropagation();closeWindow(w.id)}}><X size={14}/></button></div></div>
+            <div className="window-titlebar" onPointerDown={e=>startWindowDrag(e,w.id)} onPointerMove={e=>moveWindow(e,w.id)} onPointerUp={()=>setDragState(null)} onPointerCancel={()=>setDragState(null)}><div className="window-name"><span className="window-symbol">{w.id==="studio"?<Sparkles size={14}/>:w.id==="library"?<Library size={14}/>:w.id==="browser"?<Globe2 size={14}/>:<Terminal size={14}/>}</span>{appMeta[w.id].title}</div><div className="window-controls"><button onClick={e=>{e.stopPropagation();minimize(w.id)}}><Minimize2 size={13}/></button><button title={w.maximized?"Restore window":"Maximize window"} aria-label={w.maximized?"Restore window":"Maximize window"} onClick={e=>{e.stopPropagation();toggleMax(w.id)}}>{w.maximized?<Minimize2 size={13}/>:<Maximize2 size={13}/>}</button><button title="Close window" aria-label="Close window" onClick={e=>{e.stopPropagation();closeWindow(w.id)}}><X size={14}/></button></div></div>
             <div className="window-subtitle">{appMeta[w.id].sub}</div>
             {w.id==="studio"&&<div className="window-content studio-content">
               {currentKit?<><div className="kit-heading"><div><div className="eyebrow">LATEST BUSINESS KIT</div><h3>{String((currentKit.business_blueprint as any)?.name_options?.[0]??"Business concept")}</h3></div><span className="status-pill success"><Check size={12}/> GENERATED</span></div>
