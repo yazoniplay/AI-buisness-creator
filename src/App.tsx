@@ -41,6 +41,7 @@ export function App(){
   const [threadSearch,setThreadSearch]=useState("");
   const [windowPositions,setWindowPositions]=useState<Record<WindowId,WindowPosition>>({studio:{x:18,y:12,width:62,height:72},library:{x:24,y:14,width:56,height:68},browser:{x:13,y:9,width:72,height:78},console:{x:27,y:18,width:54,height:62}});
   const [dragState,setDragState]=useState<{id:WindowId;pointerX:number;pointerY:number;x:number;y:number}|null>(null);
+  const [resizeState,setResizeState]=useState<{id:WindowId;pointerX:number;pointerY:number;width:number;height:number}|null>(null);
   const [startOpen,setStartOpen]=useState(false);
   const [profileOpen,setProfileOpen]=useState(false);
   const [windows,setWindows]=useState<DesktopWindow[]>([
@@ -156,6 +157,20 @@ export function App(){
     const y=Math.max(0,Math.min(100-pos.height,dragState.y+(e.clientY-dragState.pointerY)/rect.height*100));
     setWindowPositions(old=>({...old,[id]:{...old[id],x,y}}));
   };
+  const startWindowResize=(e:PointerEvent<HTMLDivElement>,id:WindowId)=>{
+    e.stopPropagation();const pos=windowPositions[id];if(!pos)return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setResizeState({id,pointerX:e.clientX,pointerY:e.clientY,width:pos.width,height:pos.height});
+  };
+  const resizeWindow=(e:PointerEvent<HTMLDivElement>,id:WindowId)=>{
+    if(!resizeState||resizeState.id!==id)return;
+    const canvas=e.currentTarget.closest(".desktop-canvas") as HTMLElement|null;if(!canvas)return;
+    const rect=canvas.getBoundingClientRect();const pos=windowPositions[id];
+    const minWidth=340/rect.width*100;const minHeight=280/rect.height*100;
+    const width=Math.max(minWidth,Math.min(100-pos.x,resizeState.width+(e.clientX-resizeState.pointerX)/rect.width*100));
+    const height=Math.max(minHeight,Math.min(100-pos.y,resizeState.height+(e.clientY-resizeState.pointerY)/rect.height*100));
+    setWindowPositions(old=>({...old,[id]:{...old[id],width,height}}));
+  };
 
   const signIn=async(e:FormEvent)=>{
     e.preventDefault();if(!supabase)return;setAuthBusy(true);setAuthError("");
@@ -268,6 +283,7 @@ export function App(){
             {w.id==="library"&&<div className="window-content library-content"><div className="file-toolbar"><div className="searchbox"><Search size={13}/><span>Search files</span></div><span className="muted-small">{items.length} ITEMS</span></div>{items.length===0?<div className="empty-small">Your generated files will appear here.</div>:Object.entries(fileGroups).map(([folder,entries]:any)=><div className="folder-group" key={folder}><div className="folder-name"><Folder size={13}/>{folder}</div>{entries.map((file:any)=><button className="file-row" key={file.id} onClick={()=>{setPreview(file.content);setTab(file.file_name.endsWith(".html")?"preview":"notes");open("browser");}}><FileCode2 size={14}/><span>{file.file_name}</span>{file.github_commit_url?<Check size={13} className="green"/>:<span className="pending">LOCAL</span>}</button>)}</div>)}</div>}
             {w.id==="browser"&&<div className="window-content browser-content"><div className="browser-tabs"><button className={tab==="preview"?"active":""} onClick={()=>setTab("preview")}>Live preview</button><button className={tab==="notes"?"active":""} onClick={()=>setTab("notes")}>Research notes</button><button className={tab==="github"?"active":""} onClick={()=>setTab("github")}>GitHub</button></div>{tab==="preview"?<div className="preview-frame">{preview?<iframe title="Storefront preview" sandbox="allow-forms allow-scripts" srcDoc={preview}/>:<div className="empty-small">A generated storefront preview will appear here.</div>}</div>:tab==="github"?<div className="github-panel"><div className="github-mark"><Code2 size={20}/></div><b>yazoniplay / AI-buisness-creator</b><p>Generated project files are published to the connected repository.</p><a href="https://github.com/yazoniplay/AI-buisness-creator" target="_blank" rel="noreferrer">Open repository <ExternalLink size={13}/></a></div>:<div className="empty-small">Research notes and launch assumptions will be available with the generated kit.</div>}</div>}
             {w.id==="console"&&<div className="window-content console-content"><div className="console-line"><span className="console-time">SYSTEM</span><span>Workspace initialized.</span><b>READY</b></div>{messages.filter(m=>m.role==="tool").map(m=><div className="console-line" key={m.id}><span className="console-time">AGENT</span><span>{m.content}</span><b>{String(m.payload?.status??"INFO").toUpperCase()}</b></div>)}{busy&&<div className="console-line"><span className="console-time">AGENT</span><span>Processing requested build…</span><b className="working">RUNNING</b></div>}</div>}
+            {!w.maximized&&<div className="window-resize-handle" role="presentation" onPointerDown={e=>startWindowResize(e,w.id)} onPointerMove={e=>resizeWindow(e,w.id)} onPointerUp={()=>setResizeState(null)} onPointerCancel={()=>setResizeState(null)}/>}
           </section>)}
           <div className="desktop-watermark"><div className="watermark-a">A</div><span>BUILD WITH INTENT.</span></div>{startOpen&&<div className="desktop-start-menu"><div className="start-menu-heading"><div className="brand-mark">A</div><div><b>Aether Desk</b><span>Workspace apps</span></div></div>{([["studio","Business Studio"],["library","Library"],["browser","Browser"],["console","Agent Console"]] as [WindowId,string][]).map(([id,label])=><button key={id} onClick={()=>open(id)}>{id==="studio"?<Sparkles size={15}/>:id==="library"?<Library size={15}/>:id==="browser"?<Globe2 size={15}/>:<Terminal size={15}/>}<span>{label}</span></button>)}<button className="start-work" onClick={()=>{setActivePage("work");setStartOpen(false);}}><MessageSquare size={15}/>Return to Work</button></div>}
         </div>
