@@ -402,3 +402,13 @@ body{background:#f3f6f8;color:#202a36}
  .task-app span{display:none}
 }
 @media(prefers-reduced-motion:reduce){.desktop-start-menu,.thread-row,.message-action,.composer-tool,.send-btn,.task-home{animation:none!important;transition:none!important}}
+
+
+/* Explicit resize affordance keeps window geometry in sync with persisted state. */
+.app-window{resize:none}
+.window-resize-handle{position:absolute;right:3px;bottom:3px;width:17px;height:17px;z-index:8;cursor:nwse-resize;touch-action:none;user-select:none}
+.window-resize-handle:before,.window-resize-handle:after{content:"";position:absolute;right:3px;bottom:3px;border-right:1.5px solid rgba(92,126,150,.58);border-bottom:1.5px solid rgba(92,126,150,.58);border-radius:0 0 2px 0}
+.window-resize-handle:before{width:10px;height:10px}
+.window-resize-handle:after{width:5px;height:5px;right:7px;bottom:7px}
+.window-resize-handle:hover:before,.window-resize-handle:hover:after{border-color:#5f91ae}
+@media(max-width:760px){.window-resize-handle{display:none}}
