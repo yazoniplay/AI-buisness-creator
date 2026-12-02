@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import {
   Activity, ArrowUp, Check, Code2, Command, ExternalLink, FileCode2, Folder,
   Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2, MessageSquare, Monitor,
-  MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Sparkles, Terminal, X
+  ChevronDown, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, ShieldCheck, Sparkles, Terminal, UserRound, X
 } from "lucide-react";
 
 type WindowId="studio"|"library"|"browser"|"console";
@@ -33,6 +33,8 @@ export function App(){
   const [notice,setNotice]=useState("");
   const [active,setActive]=useState<WindowId>("studio");
   const [activePage,setActivePage]=useState<"work"|"desktop">("work");
+  const [workSidebarOpen,setWorkSidebarOpen]=useState(true);
+  const [profileOpen,setProfileOpen]=useState(false);
   const [windows,setWindows]=useState<DesktopWindow[]>([
     {id:"studio",title:"Business Studio",icon:"studio",minimized:false,maximized:false,z:4},
     {id:"library",title:"Library",icon:"library",minimized:true,maximized:false,z:3},
@@ -129,7 +131,7 @@ export function App(){
   return <div className="app-shell">
     <header className="topbar"><div className="brand compact"><div className="brand-mark">A</div><span>AETHER <i>DESK</i></span></div>
       <div className="top-center"><div className="page-switch" role="tablist" aria-label="Workspace pages"><button type="button" role="tab" aria-selected={activePage==="work"} className={activePage==="work"?"selected":""} onClick={()=>setActivePage("work")}><MessageSquare size={14}/> Work</button><button type="button" role="tab" aria-selected={activePage==="desktop"} className={activePage==="desktop"?"selected":""} onClick={()=>setActivePage("desktop")}><Monitor size={14}/> Desktop</button></div><span className="workspace-name">{workspace?.name??"Loading workspace"}</span></div>
-      <div className="top-actions"><div className="plan-chip"><span className="pulse"/>{profile?.plan_tier==="pro"?"PRO PLAN":"TRIAL"} <b>{remaining} RUNS</b></div><button className="icon-btn" title="Settings"><Settings2 size={17}/></button><button className="avatar" onClick={signOut} title="Sign out">{session.user.email?.[0]?.toUpperCase()??"U"}</button></div>
+      <div className="top-actions"><div className="plan-chip"><span className="pulse"/>{profile?.plan_tier==="pro"?"PRO PLAN":"TRIAL"} <b>{remaining} RUNS</b></div><div className="profile-wrap"><button className={`avatar ${profileOpen?"is-open":""}`} onClick={()=>setProfileOpen(v=>!v)} aria-expanded={profileOpen} aria-haspopup="dialog" title="Account menu">{session.user.email?.[0]?.toUpperCase()??"U"}<ChevronDown size={11}/></button>{profileOpen&&<div className="profile-popover" role="dialog" aria-label="Account menu"><div className="profile-popover-head"><div className="profile-avatar-large"><UserRound size={19}/></div><div className="profile-identity"><strong>Account</strong><span>{session.user.email}</span></div></div><div className="profile-stats"><div><span>PLAN</span><b>{String(profile?.plan_tier??"TRIAL").toUpperCase()}</b></div><div><span>RUN CREDITS</span><b>{remaining}</b></div><div><span>TRIAL TIME LEFT</span><b>{trialDays} days</b></div></div><button className="profile-signout" onClick={signOut}><LogOut size={14}/> Sign out</button></div>}</div></div>
     </header>
     <aside className="rail">
       <button className="rail-btn selected" title="Workspace"><LayoutGrid size={18}/></button><button className="rail-btn" onClick={()=>open("studio")} title="Studio"><Sparkles size={18}/></button><button className="rail-btn" onClick={()=>open("library")} title="Library"><Library size={18}/></button><button className="rail-btn" onClick={()=>open("browser")} title="Browser"><Globe2 size={18}/></button><button className="rail-btn" onClick={()=>open("console")} title="Console"><Terminal size={18}/></button><div className="rail-bottom"><button className="rail-btn" onClick={signOut} title="Sign out"><MoreHorizontal size={18}/></button></div>
