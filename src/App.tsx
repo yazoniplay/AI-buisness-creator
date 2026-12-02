@@ -62,14 +62,15 @@ export function App(){
   },[]);
 
   const refresh=async(preferredThreadId?:string|null)=>{
-    if(!supabase||!session?.user)return;
+    const client=supabase;
+    if(!client||!session?.user)return;
     const uid=session.user.id;
     const [{data:p},{data:w},{data:t},{data:l},{data:k}]=await Promise.all([
-      supabase.from("profiles").select("*").eq("id",uid).maybeSingle(),
-      supabase.from("workspaces").select("*").eq("user_id",uid).order("created_at").limit(1).maybeSingle(),
-      supabase.from("chat_threads").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
-      supabase.from("library_items").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
-      supabase.from("business_kits").select("*").eq("user_id",uid).order("created_at",{ascending:false}).limit(10)
+      client.from("profiles").select("*").eq("id",uid).maybeSingle(),
+      client.from("workspaces").select("*").eq("user_id",uid).order("created_at").limit(1).maybeSingle(),
+      client.from("chat_threads").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
+      client.from("library_items").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
+      client.from("business_kits").select("*").eq("user_id",uid).order("created_at",{ascending:false}).limit(10)
     ]);
     setProfile(p);setWorkspace(w);
     if(w?.desktop_state?.windowPositions)setWindowPositions(old=>({...old,...w.desktop_state.windowPositions}));
@@ -80,14 +81,14 @@ export function App(){
     if(w){
       let list=(t??[]) as Thread[];
       if(!list.length){
-        const {data:created}=await supabase.from("chat_threads").insert({workspace_id:w.id,user_id:uid,title:"New chat"}).select("*").single();
+        const {data:created}=await client.from("chat_threads").insert({workspace_id:w.id,user_id:uid,title:"New chat"}).select("*").single();
         if(created)list=[created as Thread];
         setThreads(list);
       }
       const selected=list.find(x=>x.id===(preferredThreadId??activeThreadId))??list[0];
       if(selected){
         setActiveThreadId(selected.id);
-        const {data:threadMessages}=await supabase.from("chat_messages").select("*").eq("thread_id",selected.id).order("created_at");
+        const {data:threadMessages}=await client.from("chat_messages").select("*").eq("thread_id",selected.id).order("created_at");
         setMessages((threadMessages??[]).map((x:any)=>({id:x.id,role:x.role,content:x.content,payload:x.tool_payload})));
       }
     }
