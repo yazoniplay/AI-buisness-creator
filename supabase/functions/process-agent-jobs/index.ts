@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
 
   let jobs: Job[] = [];
   if (internal) {
-    const {data,error} = await admin.schema("private").rpc("claim_agent_jobs",{p_limit:3});
+    const {data,error} = await admin.rpc("claim_agent_jobs",{p_limit:3});
     if (error) return json({error:"Unable to claim jobs",detail:error.message},500);
     jobs = (data ?? []) as Job[];
   } else {
@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
   const results = [];
   for (const job of jobs) {
     try {
-      const {data:credit,error:creditError} = await admin.schema("private").rpc("consume_run_credit",{p_job_id:job.id});
+      const {data:credit,error:creditError} = await admin.rpc("consume_run_credit",{p_job_id:job.id});
       if (creditError || credit !== true) throw new Error(creditError?.message ?? "No valid plan or run credits remain");
       await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,role:"tool",content:"Business build started",tool_payload:{job_id:job.id,status:"running",step:"generation"}});
       const kit = await generate(job);
@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
       results.push({job_id:job.id,status:"completed",commits});
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown agent error";
-      await admin.schema("private").rpc("refund_run_credit",{p_job_id:job.id});
+      await admin.rpc("refund_run_credit",{p_job_id:job.id});
       await admin.from("agent_jobs").update({status:"failed",completed_at:new Date().toISOString(),error_message:message.slice(0,1000)}).eq("id",job.id);
       await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,role:"tool",content:`Build failed: ${message}`,tool_payload:{job_id:job.id,status:"failed",refunded:true}});
       results.push({job_id:job.id,status:"failed",error:message});
