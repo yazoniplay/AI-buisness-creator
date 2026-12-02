@@ -161,10 +161,11 @@ Deno.serve(async (req) => {
 
   const results = [];
   for (const job of jobs) {
+    const threadId = typeof job.business_input?.thread_id === "string" ? job.business_input.thread_id : null;
     try {
       const {data:credit,error:creditError} = await admin.rpc("consume_run_credit",{p_job_id:job.id});
       if (creditError || credit !== true) throw new Error(creditError?.message ?? "No valid plan or run credits remain");
-      await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,role:"tool",content:"Business build started",tool_payload:{job_id:job.id,status:"running",step:"generation"}});
+      await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,thread_id:threadId,role:"tool",content:"Business build started",tool_payload:{job_id:job.id,status:"running",step:"generation"}});
       const kit = await generate(job);
       const commits = await publishSerial(filesFor(job,kit));
       const base = commits[0]?.path.split("/").slice(0,-1).join("/") ?? null;
@@ -183,13 +184,13 @@ Deno.serve(async (req) => {
       const {error:libError} = await admin.from("library_items").upsert(libraryRows,{onConflict:"workspace_id,folder_path,file_name"});
       if (libError) throw new Error(`Library persistence failed: ${libError.message}`);
       await admin.from("agent_jobs").update({status:"completed",completed_at:new Date().toISOString(),error_message:null}).eq("id",job.id);
-      await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,role:"assistant",content:"Your business starter kit is ready. The five pillars have been saved and published to GitHub.",tool_payload:{job_id:job.id,commits,github_base_path:base}});
+      await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,thread_id:threadId,role:"assistant",content:"Your business starter kit is ready. The five pillars have been saved and published to GitHub.",tool_payload:{job_id:job.id,commits,github_base_path:base}});
       results.push({job_id:job.id,status:"completed",commits});
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown agent error";
       await admin.rpc("refund_run_credit",{p_job_id:job.id});
       await admin.from("agent_jobs").update({status:"failed",completed_at:new Date().toISOString(),error_message:message.slice(0,1000)}).eq("id",job.id);
-      await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,role:"tool",content:`Build failed: ${message}`,tool_payload:{job_id:job.id,status:"failed",refunded:true}});
+      await admin.from("chat_messages").insert({workspace_id:job.workspace_id,user_id:job.user_id,thread_id:threadId,role:"tool",content:`Build failed: ${message}`,tool_payload:{job_id:job.id,status:"failed",refunded:true}});
       results.push({job_id:job.id,status:"failed",error:message});
     }
   }
