@@ -110,7 +110,7 @@ export function App(){
     <div className="auth-left"><div className="brand"><div className="brand-mark">A</div><span>AETHER <i>DESK</i></span></div>
       <div className="auth-copy"><div className="eyebrow"><span className="pulse"/> PRIVATE WORKSPACE / 001</div><h1>Turn an idea<br/>into <em>something real.</em></h1>
         <p>A focused workspace for researching, planning and building your next business. One agent. Five deliverables. Your files stay organized.</p>
-        <div className="auth-points"><span><ShieldCheck size={16}/> Your own persistent workspace</span><span><LockKeyhole size={16}/> Private by default</span><span><Code2 size={16}/> Exportable source files</span></div>
+        <div className="auth-points"><span><ShieldCheck size={16}/> Your own persistent workspace</span><span><LockKeyhole size={16}/> Private by default</span><span><Code2 size={16}/> Exportable source files</span></div><div className="trial-card"><div><b>7-day free trial</b><span>2 complete business builds included</span></div><div className="planned-price"><b>$19</b><span>/ month · planned</span></div><small>Paid checkout is not active in this preview. No payment is collected.</small></div>
       </div><div className="auth-foot">AETHER DESK <span>BUILD WITH INTENT.</span></div>
     </div>
     <div className="auth-right"><form className="auth-card" onSubmit={signIn}>
