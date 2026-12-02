@@ -107,14 +107,14 @@ export function App(){
     };
     window.addEventListener("keydown",onKeyDown);
     return ()=>window.removeEventListener("keydown",onKeyDown);
-  },[session?.user?.id,workspace?.id,activePage,active]);
+  },[session?.user?.id,workspace?.id,activePage,active,windows]);
 
   const open=(id:WindowId)=>{
     setActivePage("desktop");setActive(id);setStartOpen(false);
     setWindows(old=>old.map(w=>w.id===id?{...w,minimized:false,closed:false,z:Math.max(...old.map(x=>x.z))+1}:w));
   };
   const minimize=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true}:w));
-  const closeWindow=(id:WindowId)=>{setWindows(old=>{const next=old.map(w=>w.id===id?{...w,minimized:true,closed:true}:w);if(active===id){const fallback=next.filter(w=>!w.closed&&!w.minimized).sort((a,b)=>b.z-a.z)[0];if(fallback)setActive(fallback.id);}return next;});};
+  const closeWindow=(id:WindowId)=>{const fallback=windows.filter(w=>w.id!==id&&!w.closed&&!w.minimized).sort((a,b)=>b.z-a.z)[0];setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true,closed:true}:w));if(active===id&&fallback)setActive(fallback.id);};
   const toggleMax=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
   const createThread=async()=>{
     if(!supabase||!session?.user||!workspace)return;
@@ -240,7 +240,7 @@ export function App(){
           {messages.length===0?<div className="welcome">
             <div className="agent-orb"><Sparkles size={23}/></div><h3>Start with the business idea.</h3><p>Describe a problem, audience or product. Aether will turn it into a structured business starter kit.</p>
             <div className="suggestions"><button onClick={()=>setPrompt("Build a niche productivity tool for independent language tutors.")}>A focused SaaS idea <ArrowUp size={13}/></button><button onClick={()=>setPrompt("Create a local service business for busy families, with a clear offer and launch plan.")}>A local service business <ArrowUp size={13}/></button><button onClick={()=>setPrompt("Find a practical underserved customer problem and design a small digital product around it.")}>A digital product <ArrowUp size={13}/></button></div>
-          </div>:messages.map(m=><div className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role==="user"?"Y":m.role==="tool"?<Terminal size={14}/>:<Sparkles size={14}/>}</div><div className="message-body"><div className="message-meta"><div className="message-role">{m.role==="user"?"YOU":m.role==="tool"?"AGENT ACTIVITY":"AETHER"}</div><button className="message-action" title="Copy message" aria-label="Copy message" onClick={()=>void navigator.clipboard.writeText(m.content)}><Copy size={13}/></button></div><p>{m.content}</p>{m.payload&&<div className="tool-meta"><span>{String(m.payload.status??"event").toUpperCase()}</span>{Boolean(m.payload.job_id)&&<code>{String(m.payload.job_id).slice(0,8)}</code>}</div>}</div></div>)}
+          </div>:messages.map(m=><div className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role==="user"?"Y":m.role==="tool"?<Terminal size={14}/>:<Sparkles size={14}/>}</div><div className="message-body"><div className="message-meta"><div className="message-role">{m.role==="user"?"YOU":m.role==="tool"?"AGENT ACTIVITY":"AETHER"}</div><button className="message-action" title="Copy message" aria-label="Copy message" onClick={()=>void navigator.clipboard.writeText(m.content).catch(()=>setNotice("Clipboard access was blocked by the browser."))}><Copy size={13}/></button></div><p>{m.content}</p>{m.payload&&<div className="tool-meta"><span>{String(m.payload.status??"event").toUpperCase()}</span>{Boolean(m.payload.job_id)&&<code>{String(m.payload.job_id).slice(0,8)}</code>}</div>}</div></div>)}
           {busy&&<div className="thinking"><span/><span/><span/> <small>Working through the business build…</small></div>}
           {notice&&<div className="notice inline-notice">{notice}</div>}
         </div>
