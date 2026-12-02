@@ -34,7 +34,7 @@ export function App(){
   const [active,setActive]=useState<WindowId>("studio");
   const [windows,setWindows]=useState<DesktopWindow[]>([
     {id:"studio",title:"Business Studio",icon:"studio",minimized:false,maximized:false,z:4},
-    {id:"library",title:"Library",icon:"library",minimized:false,maximized:false,z:3},
+    {id:"library",title:"Library",icon:"library",minimized:true,maximized:false,z:3},
     {id:"browser",title:"Browser",icon:"browser",minimized:true,maximized:false,z:2},
     {id:"console",title:"Agent Console",icon:"console",minimized:true,maximized:false,z:1}
   ]);
@@ -171,7 +171,7 @@ export function App(){
           </section>)}
           <div className="desktop-watermark"><div className="watermark-a">A</div><span>BUILD WITH INTENT.</span></div>
         </div>
-        <div className="taskbar"><button className="task-home"><Command size={16}/></button><div className="task-apps">{windows.map(w=><button key={w.id} className={`task-app ${active===w.id&&!w.minimized?"active":""} ${w.minimized?"dim":""}`} onClick={()=>w.minimized?open(w.id):active===w.id?minimize(w.id):open(w.id)}>{w.id==="studio"?<Sparkles size={15}/>:w.id==="library"?<Library size={15}/>:w.id==="browser"?<Globe2 size={15}/>:<Terminal size={15}/>}<span>{w.title}</span></button>)}</div><div className="task-status"><span className="live-dot"/>{busy?"AGENT WORKING":"ALL SYSTEMS IDLE"}<span className="task-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div></div>
+        <div className="taskbar"><button className="task-home"><Command size={16}/></button><div className="task-apps">{windows.map(w=><button key={w.id} title={w.title} aria-label={w.title} className={`task-app ${active===w.id&&!w.minimized?"active":""} ${w.minimized?"dim":""}`} onClick={()=>w.minimized?open(w.id):active===w.id?minimize(w.id):open(w.id)}>{w.id==="studio"?<Sparkles size={15}/>:w.id==="library"?<Library size={15}/>:w.id==="browser"?<Globe2 size={15}/>:<Terminal size={15}/>}<span>{w.title}</span></button>)}</div><div className="task-status"><span className="live-dot"/>{busy?"AGENT WORKING":"ALL SYSTEMS IDLE"}<span className="task-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div></div>
       </section>
     </main>
     <footer className="statusbar"><span><span className="live-dot"/> CONNECTED</span><span>{profile?.plan_tier==="trial"?`TRIAL · ${trialDays} DAYS LEFT`:String(profile?.plan_tier??"ACCOUNT")}</span><span>{remaining} RUN CREDITS</span><span className="status-right">AETHER DESK / 0.1.0</span></footer>
