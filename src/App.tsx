@@ -60,7 +60,7 @@ export function App(){
     return ()=>subscription.unsubscribe();
   },[]);
 
-  const refresh=async()=>{
+  const refresh=async(preferredThreadId?:string|null)=>{
     if(!supabase||!session?.user)return;
     const uid=session.user.id;
     const [{data:p},{data:w},{data:t},{data:l},{data:k}]=await Promise.all([
@@ -79,7 +79,7 @@ export function App(){
         if(created)list=[created as Thread];
         setThreads(list);
       }
-      const selected=list.find(x=>x.id===activeThreadId)??list[0];
+      const selected=list.find(x=>x.id===(preferredThreadId??activeThreadId))??list[0];
       if(selected){
         setActiveThreadId(selected.id);
         const {data:threadMessages}=await supabase.from("chat_messages").select("*").eq("thread_id",selected.id).order("created_at");
@@ -94,7 +94,7 @@ export function App(){
     setWindows(old=>old.map(w=>w.id===id?{...w,minimized:false,closed:false,z:Math.max(...old.map(x=>x.z))+1}:w));
   };
   const minimize=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true}:w));
-  const closeWindow=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true,closed:true}:w));
+  const closeWindow=(id:WindowId)=>{setWindows(old=>{const next=old.map(w=>w.id===id?{...w,minimized:true,closed:true}:w);if(active===id){const fallback=next.filter(w=>!w.closed&&!w.minimized).sort((a,b)=>b.z-a.z)[0];if(fallback)setActive(fallback.id);}return next;});};
   const toggleMax=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
   const createThread=async()=>{
     if(!supabase||!session?.user||!workspace)return;
@@ -127,7 +127,7 @@ export function App(){
     e.currentTarget.setPointerCapture(e.pointerId);open(id);
     setDragState({id,pointerX:e.clientX,pointerY:e.clientY,x:pos.x,y:pos.y});
   };
-  const moveWindow=(e:React.PointerEvent<HTMLDivElement>,id:WindowId)=>{
+  const moveWindow=(e:PointerEvent<HTMLDivElement>,id:WindowId)=>{
     if(!dragState||dragState.id!==id)return;
     const canvas=e.currentTarget.closest(".desktop-canvas") as HTMLElement|null;
     if(!canvas)return;
@@ -160,10 +160,14 @@ export function App(){
     const {error:msgError}=await supabase.from("chat_messages").insert({workspace_id:workspace.id,user_id:session.user.id,thread_id:threadId,role:"user",content:text});
     if(msgError){setNotice(msgError.message);setBusy(false);return;}
     const currentThread=threads.find(t=>t.id===threadId);
+    const activityTime=new Date().toISOString();
     if(!currentThread||currentThread.title==="New chat"){
       const title=text.length>48?text.slice(0,45)+"…":text;
-      await supabase.from("chat_threads").update({title}).eq("id",threadId);
-      setThreads(old=>old.map(t=>t.id===threadId?{...t,title,updated_at:new Date().toISOString()}:t));
+      await supabase.from("chat_threads").update({title,updated_at:activityTime}).eq("id",threadId);
+      setThreads(old=>old.map(t=>t.id===threadId?{...t,title,updated_at:activityTime}:t));
+    }else{
+      await supabase.from("chat_threads").update({updated_at:activityTime}).eq("id",threadId);
+      setThreads(old=>old.map(t=>t.id===threadId?{...t,updated_at:activityTime}:t));
     }
     const {data:job,error}=await supabase.from("agent_jobs").insert({
       workspace_id:workspace.id,user_id:session.user.id,prompt:text,
@@ -174,7 +178,7 @@ export function App(){
     const {data:run,error:runError}=await supabase.functions.invoke("process-agent-jobs",{body:{job_id:job.id}});
     if(runError)setNotice(runError.message);
     else if(run?.results?.[0]?.status==="failed")setNotice(run.results[0].error);
-    await refresh();setBusy(false);
+    await refresh(threadId);setBusy(false);
   };
 
   const currentKit=kits[0];
