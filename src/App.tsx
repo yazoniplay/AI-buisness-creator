@@ -94,9 +94,11 @@ export function App(){
   };
   useEffect(()=>{void refresh();},[session?.user?.id]);
   useEffect(()=>{
-    if(!supabase||!workspace?.id)return;
+    const client=supabase;
+    if(!client||!workspace?.id)return;
+    const workspaceId=workspace.id;
     const timer=window.setTimeout(()=>{
-      void supabase.from("workspaces").update({desktop_state:{windowPositions,windows:windows.map(w=>({id:w.id,minimized:w.minimized,maximized:w.maximized,closed:w.closed})),activeWindow:active}}).eq("id",workspace.id);
+      void client.from("workspaces").update({desktop_state:{windowPositions,windows:windows.map(w=>({id:w.id,minimized:w.minimized,maximized:w.maximized,closed:w.closed})),activeWindow:active}}).eq("id",workspaceId);
     },450);
     return ()=>window.clearTimeout(timer);
   },[workspace?.id,windowPositions,windows,active]);
