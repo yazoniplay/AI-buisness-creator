@@ -4,12 +4,14 @@ import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import {
   Activity, ArrowUp, Check, Code2, Command, ExternalLink, FileCode2, Folder,
   Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2, MessageSquare, Monitor,
-  ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Terminal, UserRound, X
+  ChevronDown, Clock3, Copy, FilePlus2, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Terminal, Trash2, UserRound, X
 } from "lucide-react";
 
 type WindowId="studio"|"library"|"browser"|"console";
 type DesktopWindow={id:WindowId;title:string;icon:string;minimized:boolean;maximized:boolean;z:number};
 type Message={id:string;role:"user"|"assistant"|"tool";content:string;payload?:Record<string,unknown>};
+type Thread={id:string;title:string;created_at:string;updated_at:string};
+type WindowPosition={x:number;y:number;width:number;height:number};
 const appMeta:Record<WindowId,{title:string;sub:string}> = {
   studio:{title:"Business Studio",sub:"Your business, structured into five deliverables"},
   library:{title:"Library",sub:"Files and generated assets"},
@@ -34,12 +36,18 @@ export function App(){
   const [active,setActive]=useState<WindowId>("studio");
   const [activePage,setActivePage]=useState<"work"|"desktop">("work");
   const [workSidebarOpen,setWorkSidebarOpen]=useState(true);
+  const [threads,setThreads]=useState<Thread[]>([]);
+  const [activeThreadId,setActiveThreadId]=useState<string|null>(null);
+  const [threadSearch,setThreadSearch]=useState("");
+  const [windowPositions,setWindowPositions]=useState<Record<WindowId,WindowPosition>>({studio:{x:18,y:12,width:62,height:72},library:{x:24,y:14,width:56,height:68},browser:{x:13,y:9,width:72,height:78},console:{x:27,y:18,width:54,height:62}});
+  const [dragState,setDragState]=useState<{id:WindowId;pointerX:number;pointerY:number;x:number;y:number}|null>(null);
+  const [startOpen,setStartOpen]=useState(false);
   const [profileOpen,setProfileOpen]=useState(false);
   const [windows,setWindows]=useState<DesktopWindow[]>([
-    {id:"studio",title:"Business Studio",icon:"studio",minimized:false,maximized:false,z:4},
-    {id:"library",title:"Library",icon:"library",minimized:true,maximized:false,z:3},
-    {id:"browser",title:"Browser",icon:"browser",minimized:true,maximized:false,z:2},
-    {id:"console",title:"Agent Console",icon:"console",minimized:true,maximized:false,z:1}
+    {id:"studio",title:"Business Studio",icon:"studio",minimized:false,maximized:false,closed:false,z:4},
+    {id:"library",title:"Library",icon:"library",minimized:true,maximized:false,closed:false,z:3},
+    {id:"browser",title:"Browser",icon:"browser",minimized:true,maximized:false,closed:false,z:2},
+    {id:"console",title:"Agent Console",icon:"console",minimized:true,maximized:false,closed:false,z:1}
   ]);
   const [preview,setPreview]=useState("");
   const [tab,setTab]=useState<"preview"|"notes"|"github">("preview");
@@ -55,26 +63,79 @@ export function App(){
   const refresh=async()=>{
     if(!supabase||!session?.user)return;
     const uid=session.user.id;
-    const [{data:p},{data:w},{data:m},{data:l},{data:k}]=await Promise.all([
+    const [{data:p},{data:w},{data:t},{data:l},{data:k}]=await Promise.all([
       supabase.from("profiles").select("*").eq("id",uid).maybeSingle(),
       supabase.from("workspaces").select("*").eq("user_id",uid).order("created_at").limit(1).maybeSingle(),
-      supabase.from("chat_messages").select("*").eq("user_id",uid).order("created_at").limit(80),
+      supabase.from("chat_threads").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
       supabase.from("library_items").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
       supabase.from("business_kits").select("*").eq("user_id",uid).order("created_at",{ascending:false}).limit(10)
     ]);
-    setProfile(p);setWorkspace(w);setMessages((m??[]).map((x:any)=>({id:x.id,role:x.role,content:x.content,payload:x.tool_payload})));
-    setItems(l??[]);setKits(k??[]);
+    setProfile(p);setWorkspace(w);setThreads((t??[]) as Thread[]);setItems(l??[]);setKits(k??[]);
     const latest=k?.[0]; if(latest)setPreview(latest.storefront_code??"");
+    if(w){
+      let list=(t??[]) as Thread[];
+      if(!list.length){
+        const {data:created}=await supabase.from("chat_threads").insert({workspace_id:w.id,user_id:uid,title:"New chat"}).select("*").single();
+        if(created)list=[created as Thread];
+        setThreads(list);
+      }
+      const selected=list.find(x=>x.id===activeThreadId)??list[0];
+      if(selected){
+        setActiveThreadId(selected.id);
+        const {data:threadMessages}=await supabase.from("chat_messages").select("*").eq("thread_id",selected.id).order("created_at");
+        setMessages((threadMessages??[]).map((x:any)=>({id:x.id,role:x.role,content:x.content,payload:x.tool_payload})));
+      }
+    }
   };
   useEffect(()=>{void refresh();},[session?.user?.id]);
 
   const open=(id:WindowId)=>{
-    setActivePage("desktop");
-    setActive(id);
-    setWindows(old=>old.map(w=>w.id===id?{...w,minimized:false,z:Math.max(...old.map(x=>x.z))+1}:w));
+    setActivePage("desktop");setActive(id);setStartOpen(false);
+    setWindows(old=>old.map(w=>w.id===id?{...w,minimized:false,closed:false,z:Math.max(...old.map(x=>x.z))+1}:w));
   };
   const minimize=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true}:w));
+  const closeWindow=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true,closed:true}:w));
   const toggleMax=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
+  const createThread=async()=>{
+    if(!supabase||!session?.user||!workspace)return;
+    const {data,error}=await supabase.from("chat_threads").insert({workspace_id:workspace.id,user_id:session.user.id,title:"New chat"}).select("*").single();
+    if(error){setNotice(error.message);return;}
+    setThreads(old=>[data as Thread,...old]);setActiveThreadId(data.id);setMessages([]);setPrompt("");setActivePage("work");
+  };
+  const selectThread=async(id:string)=>{
+    if(!supabase)return;
+    setActiveThreadId(id);setActivePage("work");setNotice("");
+    const {data,error}=await supabase.from("chat_messages").select("*").eq("thread_id",id).order("created_at");
+    if(error){setNotice(error.message);return;}
+    setMessages((data??[]).map((x:any)=>({id:x.id,role:x.role,content:x.content,payload:x.tool_payload})));
+  };
+  const deleteThread=async(id:string)=>{
+    if(!supabase)return;
+    const {error}=await supabase.from("chat_threads").delete().eq("id",id);
+    if(error){setNotice(error.message);return;}
+    const next=threads.filter(t=>t.id!==id);setThreads(next);
+    if(activeThreadId===id){
+      if(next[0])void selectThread(next[0].id);
+      else {setActiveThreadId(null);setMessages([]);void createThread();}
+    }
+  };
+  const startWindowDrag=(e:React.PointerEvent<HTMLDivElement>,id:WindowId)=>{
+    if((e.target as HTMLElement).closest("button"))return;
+    const pos=windowPositions[id];if(!pos)return;
+    const canvas=e.currentTarget.closest(".desktop-canvas");
+    if(!canvas)return;
+    e.currentTarget.setPointerCapture(e.pointerId);open(id);
+    setDragState({id,pointerX:e.clientX,pointerY:e.clientY,x:pos.x,y:pos.y});
+  };
+  const moveWindow=(e:React.PointerEvent<HTMLDivElement>,id:WindowId)=>{
+    if(!dragState||dragState.id!==id)return;
+    const canvas=e.currentTarget.closest(".desktop-canvas") as HTMLElement|null;
+    if(!canvas)return;
+    const rect=canvas.getBoundingClientRect();const pos=windowPositions[id];
+    const x=Math.max(0,Math.min(100-pos.width,dragState.x+(e.clientX-dragState.pointerX)/rect.width*100));
+    const y=Math.max(0,Math.min(100-pos.height,dragState.y+(e.clientY-dragState.pointerY)/rect.height*100));
+    setWindowPositions(old=>({...old,[id]:{...old[id],x,y}}));
+  };
 
   const signIn=async(e:FormEvent)=>{
     e.preventDefault();if(!supabase)return;setAuthBusy(true);setAuthError("");
@@ -83,18 +144,30 @@ export function App(){
     else if(authMode==="signup"&&!result.data.session)setAuthError("Check your email to confirm your account, then sign in.");
     setAuthBusy(false);
   };
-  const signOut=async()=>{await supabase?.auth.signOut();setWorkspace(null);setMessages([]);};
+  const signOut=async()=>{await supabase?.auth.signOut();setWorkspace(null);setMessages([]);setThreads([]);setActiveThreadId(null);};
 
   const send=async(e:FormEvent)=>{
     e.preventDefault();if(!supabase||!session||!workspace||!prompt.trim()||busy)return;
     const text=prompt.trim();setPrompt("");setBusy(true);setNotice("");
+    let threadId=activeThreadId;
+    if(!threadId){
+      const {data:created,error:createError}=await supabase.from("chat_threads").insert({workspace_id:workspace.id,user_id:session.user.id,title:"New chat"}).select("*").single();
+      if(createError||!created){setNotice(createError?.message??"Could not create a conversation.");setBusy(false);return;}
+      threadId=created.id;setActiveThreadId(threadId);setThreads(old=>[created as Thread,...old]);
+    }
     const local:Message={id:crypto.randomUUID(),role:"user",content:text};
     setMessages(old=>[...old,local]);
-    const {error:msgError}=await supabase.from("chat_messages").insert({workspace_id:workspace.id,user_id:session.user.id,role:"user",content:text});
+    const {error:msgError}=await supabase.from("chat_messages").insert({workspace_id:workspace.id,user_id:session.user.id,thread_id:threadId,role:"user",content:text});
     if(msgError){setNotice(msgError.message);setBusy(false);return;}
+    const currentThread=threads.find(t=>t.id===threadId);
+    if(!currentThread||currentThread.title==="New chat"){
+      const title=text.length>48?text.slice(0,45)+"…":text;
+      await supabase.from("chat_threads").update({title}).eq("id",threadId);
+      setThreads(old=>old.map(t=>t.id===threadId?{...t,title,updated_at:new Date().toISOString()}:t));
+    }
     const {data:job,error}=await supabase.from("agent_jobs").insert({
       workspace_id:workspace.id,user_id:session.user.id,prompt:text,
-      business_input:{business_name:businessName||undefined},execution_mode:"immediate"
+      business_input:{business_name:businessName||undefined,thread_id:threadId},execution_mode:"immediate"
     }).select("*").single();
     if(error){setNotice(error.message);setBusy(false);await refresh();return;}
     setMessages(old=>[...old,{id:crypto.randomUUID(),role:"tool",content:"Job queued. Checking trial or subscription credits…",payload:{job_id:job.id,status:"queued"}}]);
