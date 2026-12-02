@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase, isSupabaseConfigured } from "./lib/supabase";
 import {
-  Activity, ArrowUp, BookOpen, Bot, Browser, Check, ChevronDown, Clock3,
-  Code2, Command, ExternalLink, FileCode2, Folder, Globe2, LayoutGrid,
-  Library, LockKeyhole, Maximize2, Minimize2, Monitor, MoreHorizontal,
-  PanelLeftClose, Plus, Search, Settings2, ShieldCheck, Sparkles, Terminal,
-  X
+  Activity, ArrowUp, Check, Code2, Command, ExternalLink, FileCode2, Folder,
+  Globe2, LayoutGrid, Library, LockKeyhole, Maximize2, Minimize2,
+  MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Sparkles, Terminal, X
 } from "lucide-react";
 
 type WindowId="studio"|"library"|"browser"|"console";
@@ -73,7 +71,6 @@ export function App(){
   };
   const minimize=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true}:w));
   const toggleMax=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
-  const activeWindow=windows.find(w=>w.id===active);
 
   const signIn=async(e:FormEvent)=>{
     e.preventDefault();if(!supabase)return;setAuthBusy(true);setAuthError("");
