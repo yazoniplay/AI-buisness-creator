@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { supabase, isSupabaseConfigured } from "./lib/supabase";
+import {
+  Activity, ArrowUp, BookOpen, Bot, Browser, Check, ChevronDown, Clock3,
+  Code2, Command, ExternalLink, FileCode2, Folder, Globe2, LayoutGrid,
+  Library, LockKeyhole, Maximize2, Minimize2, Monitor, MoreHorizontal,
+  PanelLeftClose, Plus, Search, Settings2, ShieldCheck, Sparkles, Terminal,
+  X
+} from "lucide-react";
+
+type WindowId="studio"|"library"|"browser"|"console";
+type DesktopWindow={id:WindowId;title:string;icon:string;minimized:boolean;maximized:boolean;z:number};
+type Message={id:string;role:"user"|"assistant"|"tool";content:string;payload?:Record<string,unknown>};
+const appMeta:Record<WindowId,{title:string;sub:string}> = {
+  studio:{title:"Business Studio",sub:"Your business, structured into five deliverables"},
+  library:{title:"Library",sub:"Files and generated assets"},
+  browser:{title:"Browser",sub:"Research and storefront preview"},
+  console:{title:"Agent Console",sub:"Execution events and system activity"}
+};
+
+export function App(){
+  const [session,setSession]=useState<any>(null);
+  const [email,setEmail]=useState(""); const [password,setPassword]=useState("");
+  const [authMode,setAuthMode]=useState<"signin"|"signup">("signin");
+  const [authError,setAuthError]=useState(""); const [authBusy,setAuthBusy]=useState(false);
+  const [workspace,setWorkspace]=useState<any>(null);
+  const [profile,setProfile]=useState<any>(null);
+  const [messages,setMessages]=useState<Message[]>([]);
+  const [items,setItems]=useState<any[]>([]);
+  const [kits,setKits]=useState<any[]>([]);
+  const [prompt,setPrompt]=useState("");
+  const [businessName,setBusinessName]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [active,setActive]=useState<WindowId>("studio");
+  const [windows,setWindows]=useState<DesktopWindow[]>([
+    {id:"studio",title:"Business Studio",icon:"studio",minimized:false,maximized:false,z:4},
+    {id:"library",title:"Library",icon:"library",minimized:false,maximized:false,z:3},
+    {id:"browser",title:"Browser",icon:"browser",minimized:true,maximized:false,z:2},
+    {id:"console",title:"Agent Console",icon:"console",minimized:true,maximized:false,z:1}
+  ]);
+  const [preview,setPreview]=useState("");
+  const [tab,setTab]=useState<"preview"|"notes"|"github">("preview");
+  const configured=isSupabaseConfigured && !!supabase;
+
+  useEffect(()=>{
+    if(!supabase)return;
+    supabase.auth.getSession().then(({data})=>setSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
+    return ()=>subscription.unsubscribe();
+  },[]);
+
+  const refresh=async()=>{
+    if(!supabase||!session?.user)return;
+    const uid=session.user.id;
+    const [{data:p},{data:w},{data:m},{data:l},{data:k}]=await Promise.all([
+      supabase.from("profiles").select("*").eq("id",uid).maybeSingle(),
+      supabase.from("workspaces").select("*").eq("user_id",uid).order("created_at").limit(1).maybeSingle(),
+      supabase.from("chat_messages").select("*").eq("user_id",uid).order("created_at").limit(80),
+      supabase.from("library_items").select("*").eq("user_id",uid).order("updated_at",{ascending:false}).limit(100),
+      supabase.from("business_kits").select("*").eq("user_id",uid).order("created_at",{ascending:false}).limit(10)
+    ]);
+    setProfile(p);setWorkspace(w);setMessages((m??[]).map((x:any)=>({id:x.id,role:x.role,content:x.content,payload:x.tool_payload})));
+    setItems(l??[]);setKits(k??[]);
+    const latest=k?.[0]; if(latest)setPreview(latest.storefront_code??"");
+  };
+  useEffect(()=>{void refresh();},[session?.user?.id]);
+
+  const open=(id:WindowId)=>{
+    setActive(id);
+    setWindows(old=>old.map(w=>w.id===id?{...w,minimized:false,z:Math.max(...old.map(x=>x.z))+1}:w));
+  };
+  const minimize=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,minimized:true}:w));
+  const toggleMax=(id:WindowId)=>setWindows(old=>old.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
+  const activeWindow=windows.find(w=>w.id===active);
+
+  const signIn=async(e:FormEvent)=>{
+    e.preventDefault();if(!supabase)return;setAuthBusy(true);setAuthError("");
+    const result=authMode==="signin"?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});
+    if(result.error)setAuthError(result.error.message);
+    else if(authMode==="signup"&&!result.data.session)setAuthError("Check your email to confirm your account, then sign in.");
+    setAuthBusy(false);
+  };
+  const signOut=async()=>{await supabase?.auth.signOut();setWorkspace(null);setMessages([]);};
+
+  const send=async(e:FormEvent)=>{
+    e.preventDefault();if(!supabase||!session||!workspace||!prompt.trim()||busy)return;
+    const text=prompt.trim();setPrompt("");setBusy(true);setNotice("");
+    const local:Message={id:crypto.randomUUID(),role:"user",content:text};
+    setMessages(old=>[...old,local]);
+    const {error:msgError}=await supabase.from("chat_messages").insert({workspace_id:workspace.id,user_id:session.user.id,role:"user",content:text});
+    if(msgError){setNotice(msgError.message);setBusy(false);return;}
+    const {data:job,error}=await supabase.from("agent_jobs").insert({
+      workspace_id:workspace.id,user_id:session.user.id,prompt:text,
+      business_input:{business_name:businessName||undefined},execution_mode:"immediate"
+    }).select("*").single();
+    if(error){setNotice(error.message);setBusy(false);await refresh();return;}
+    setMessages(old=>[...old,{id:crypto.randomUUID(),role:"tool",content:"Job queued. Checking trial or subscription credits…",payload:{job_id:job.id,status:"queued"}}]);
+    open("console");
+    const {data:run,error:runError}=await supabase.functions.invoke("process-agent-jobs",{body:{job_id:job.id}});
+    if(runError)setNotice(runError.message);
+    else if(run?.results?.[0]?.status==="failed")setNotice(run.results[0].error);
+    await refresh();setBusy(false);
+  };
+
+  const currentKit=kits[0];
+  const remaining=profile?.runs_remaining??0;
+  const trialDays=profile?.trial_ends_at?Math.max(0,Math.ceil((new Date(profile.trial_ends_at).getTime()-Date.now())/86400000)):0;
+  const fileGroups=useMemo(()=>items.reduce((acc:any,item:any)=>{const key=item.folder_path||"/";(acc[key]??=[]).push(item);return acc;},{}),[items]);
+
+  if(!session)return <main className="auth-page">
+    <div className="auth-left"><div className="brand"><div className="brand-mark">A</div><span>AETHER <i>DESK</i></span></div>
+      <div className="auth-copy"><div className="eyebrow"><span className="pulse"/> PRIVATE WORKSPACE / 001</div><h1>Turn an idea<br/>into <em>something real.</em></h1>
+        <p>A focused workspace for researching, planning and building your next business. One agent. Five deliverables. Your files stay organized.</p>
+        <div className="auth-points"><span><ShieldCheck size={16}/> Your own persistent workspace</span><span><LockKeyhole size={16}/> Private by default</span><span><Code2 size={16}/> Exportable source files</span></div>
+      </div><div className="auth-foot">AETHER DESK <span>BUILD WITH INTENT.</span></div>
+    </div>
+    <div className="auth-right"><form className="auth-card" onSubmit={signIn}>
+      <div className="eyebrow">WELCOME {authMode==="signin"?"BACK":"ABOARD"}</div><h2>{authMode==="signin"?"Sign in":"Create your workspace"}</h2><p className="muted">Access your business workspace and agent history.</p>
+      {!configured&&<div className="notice">Supabase is not configured. Add the VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY environment variables.</div>}
+      <label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
+      <label>Password<input type="password" required minLength={8} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+      {authError&&<div className="error">{authError}</div>}
+      <button className="primary full" disabled={!configured||authBusy}>{authBusy?"Please wait…":authMode==="signin"?"Sign in":"Create account"} <ArrowUp size={15}/></button>
+      <p className="switch-auth">{authMode==="signin"?"New to Aether Desk?":"Already have an account?"} <button type="button" onClick={()=>{setAuthMode(authMode==="signin"?"signup":"signin");setAuthError("");}}>{authMode==="signin"?"Create an account":"Sign in"}</button></p>
+      <div className="fineprint">By continuing, you agree to use generated business materials responsibly and review them before publication.</div>
+    </form></div>
+  </main>;
+
+  return <div className="app-shell">
+    <header className="topbar"><div className="brand compact"><div className="brand-mark">A</div><span>AETHER <i>DESK</i></span></div>
+      <div className="top-center"><span className="crumb">WORKSPACE</span><span className="slash">/</span><strong>{workspace?.name??"Loading workspace"}</strong></div>
+      <div className="top-actions"><div className="plan-chip"><span className="pulse"/>{profile?.plan_tier==="pro"?"PRO PLAN":"TRIAL"} <b>{remaining} RUNS</b></div><button className="icon-btn" title="Settings"><Settings2 size={17}/></button><button className="avatar" onClick={signOut} title="Sign out">{session.user.email?.[0]?.toUpperCase()??"U"}</button></div>
+    </header>
+    <aside className="rail">
+      <button className="rail-btn selected" title="Workspace"><LayoutGrid size={18}/></button><button className="rail-btn" onClick={()=>open("studio")} title="Studio"><Sparkles size={18}/></button><button className="rail-btn" onClick={()=>open("library")} title="Library"><Library size={18}/></button><button className="rail-btn" onClick={()=>open("browser")} title="Browser"><Globe2 size={18}/></button><button className="rail-btn" onClick={()=>open("console")} title="Console"><Terminal size={18}/></button><div className="rail-bottom"><button className="rail-btn" onClick={signOut} title="Sign out"><MoreHorizontal size={18}/></button></div>
+    </aside>
+    <main className="workspace">
+      <section className="chat-pane">
+        <div className="chat-head"><div><div className="eyebrow">AETHER AGENT <span className="live-dot"/></div><h2>What are we building?</h2></div><button className="subtle-btn" onClick={()=>{setMessages([]);}}><Plus size={15}/> New chat</button></div>
+        <div className="chat-scroll">
+          {messages.length===0?<div className="welcome">
+            <div className="agent-orb"><Sparkles size={23}/></div><h3>Start with the business idea.</h3><p>Describe a problem, audience or product. Aether will turn it into a structured business starter kit.</p>
+            <div className="suggestions"><button onClick={()=>setPrompt("Build a niche productivity tool for independent language tutors.")}>A focused SaaS idea <ArrowUp size={13}/></button><button onClick={()=>setPrompt("Create a local service business for busy families, with a clear offer and launch plan.")}>A local service business <ArrowUp size={13}/></button><button onClick={()=>setPrompt("Find a practical underserved customer problem and design a small digital product around it.")}>A digital product <ArrowUp size={13}/></button></div>
+          </div>:messages.map(m=><div className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role==="user"?"Y":m.role==="tool"?<Terminal size={14}/>:<Sparkles size={14}/>}</div><div className="message-body"><div className="message-role">{m.role==="user"?"YOU":m.role==="tool"?"AGENT ACTIVITY":"AETHER"}</div><p>{m.content}</p>{m.payload&&<div className="tool-meta"><span>{String(m.payload.status??"event").toUpperCase()}</span>{m.payload.job_id&&<code>{String(m.payload.job_id).slice(0,8)}</code>}</div>}</div></div>)}
+          {busy&&<div className="thinking"><span/><span/><span/> <small>Working through the business build…</small></div>}
+          {notice&&<div className="notice inline-notice">{notice}</div>}
+        </div>
+        <form className="composer" onSubmit={send}><div className="composer-top"><input value={businessName} onChange={e=>setBusinessName(e.target.value)} placeholder="Business name (optional)"/><span>CONTEXT</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe the business you want to create…" rows={3}/><div className="composer-bottom"><span><Command size={13}/> Enter to send</span><button className="send-btn" disabled={busy||!prompt.trim()||!workspace}><ArrowUp size={17}/></button></div></form>
+        <div className="chat-disclaimer">AI-generated plans and code require human review before launch.</div>
+      </section>
+      <section className="desktop-pane">
+        <div className="desktop-toolbar"><div><span className="eyebrow">YOUR DESKTOP</span><span className="desktop-label">Workspace / Home</span></div><button className="icon-btn" onClick={()=>open("console")}><Activity size={16}/></button></div>
+        <div className="desktop-canvas">
+          <div className="desktop-grid">
+            <button onClick={()=>open("studio")}><div className="desktop-icon studio-icon"><Sparkles size={21}/></div><span>Business Studio</span></button>
+            <button onClick={()=>open("library")}><div className="desktop-icon"><Folder size={21}/></div><span>Library</span></button>
+            <button onClick={()=>open("browser")}><div className="desktop-icon browser-icon"><Globe2 size={21}/></div><span>Browser</span></button>
+            <button onClick={()=>open("console")}><div className="desktop-icon console-icon"><Terminal size={21}/></div><span>Agent Console</span></button>
+          </div>
+          {windows.filter(w=>!w.minimized).map(w=><section key={w.id} className={`app-window ${w.maximized?"maximized":""} ${w.id===active?"focused":""}`} style={{zIndex:w.z}} onMouseDown={()=>open(w.id)}>
+            <div className="window-titlebar"><div className="window-name"><span className="window-symbol">{w.id==="studio"?<Sparkles size={14}/>:w.id==="library"?<Library size={14}/>:w.id==="browser"?<Globe2 size={14}/>:<Terminal size={14}/>}</span>{appMeta[w.id].title}</div><div className="window-controls"><button onClick={e=>{e.stopPropagation();minimize(w.id)}}><Minimize2 size={13}/></button><button onClick={e=>{e.stopPropagation();toggleMax(w.id)}}><Maximize2 size={13}/></button><button onClick={e=>{e.stopPropagation();minimize(w.id)}}><X size={14}/></button></div></div>
+            <div className="window-subtitle">{appMeta[w.id].sub}</div>
+            {w.id==="studio"&&<div className="window-content studio-content">
+              {currentKit?<><div className="kit-heading"><div><div className="eyebrow">LATEST BUSINESS KIT</div><h3>{String((currentKit.business_blueprint as any)?.name_options?.[0]??"Business concept")}</h3></div><span className="status-pill success"><Check size={12}/> GENERATED</span></div>
+                <div className="pillar-grid">{[["01","Business blueprint",currentKit.business_blueprint],["02","Storefront",currentKit.storefront_code],["03","Google presence",currentKit.google_presence_plan],["04","Ad campaigns",currentKit.ad_campaigns],["05","Launch playbook",currentKit.launch_playbook]].map(([n,title,data])=><button key={String(n)} className="pillar" onClick={()=>{setTab(title==="Storefront"?"preview":"notes");open("browser");}}><span>{n}</span><b>{String(title)}</b><small>{typeof data==="string"?"HTML source":"Structured deliverable"}</small></button>)}</div>
+                <div className="kit-footer"><span><Check size={13}/> Saved to Library</span><a href="https://github.com/yazoniplay/AI-buisness-creator" target="_blank" rel="noreferrer">View repository <ExternalLink size={12}/></a></div>
+              </>:<div className="empty-window"><div className="empty-mark"><Sparkles size={19}/></div><b>Your first business build starts here.</b><p>Send an idea in the chat to generate the five business deliverables.</p><button className="text-action" onClick={()=>document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus()}>Write an idea <ArrowUp size={13}/></button></div>}
+            </div>}
+            {w.id==="library"&&<div className="window-content library-content"><div className="file-toolbar"><div className="searchbox"><Search size={13}/><span>Search files</span></div><span className="muted-small">{items.length} ITEMS</span></div>{items.length===0?<div className="empty-small">Your generated files will appear here.</div>:Object.entries(fileGroups).map(([folder,entries]:any)=><div className="folder-group" key={folder}><div className="folder-name"><Folder size={13}/>{folder}</div>{entries.map((file:any)=><button className="file-row" key={file.id} onClick={()=>{setPreview(file.content);setTab(file.file_name.endsWith(".html")?"preview":"notes");open("browser");}}><FileCode2 size={14}/><span>{file.file_name}</span>{file.github_commit_url?<Check size={13} className="green"/>:<span className="pending">LOCAL</span>}</button>)}</div>)}</div>}
+            {w.id==="browser"&&<div className="window-content browser-content"><div className="browser-tabs"><button className={tab==="preview"?"active":""} onClick={()=>setTab("preview")}>Live preview</button><button className={tab==="notes"?"active":""} onClick={()=>setTab("notes")}>Research notes</button><button className={tab==="github"?"active":""} onClick={()=>setTab("github")}>GitHub</button></div>{tab==="preview"?<div className="preview-frame">{preview?<iframe title="Storefront preview" sandbox="allow-forms allow-scripts" srcDoc={preview}/>:<div className="empty-small">A generated storefront preview will appear here.</div>}</div>:tab==="github"?<div className="github-panel"><div className="github-mark"><Code2 size={20}/></div><b>yazoniplay / AI-buisness-creator</b><p>Generated project files are published to the connected repository.</p><a href="https://github.com/yazoniplay/AI-buisness-creator" target="_blank" rel="noreferrer">Open repository <ExternalLink size={13}/></a></div>:<div className="empty-small">Research notes and launch assumptions will be available with the generated kit.</div>}</div>}
+            {w.id==="console"&&<div className="window-content console-content"><div className="console-line"><span className="console-time">SYSTEM</span><span>Workspace initialized.</span><b>READY</b></div>{messages.filter(m=>m.role==="tool").map(m=><div className="console-line" key={m.id}><span className="console-time">AGENT</span><span>{m.content}</span><b>{String(m.payload?.status??"INFO").toUpperCase()}</b></div>)}{busy&&<div className="console-line"><span className="console-time">AGENT</span><span>Processing requested build…</span><b className="working">RUNNING</b></div>}</div>}
+          </section>)}
+          <div className="desktop-watermark"><div className="watermark-a">A</div><span>BUILD WITH INTENT.</span></div>
+        </div>
+        <div className="taskbar"><button className="task-home"><Command size={16}/></button><div className="task-apps">{windows.map(w=><button key={w.id} className={`task-app ${active===w.id&&!w.minimized?"active":""} ${w.minimized?"dim":""}`} onClick={()=>w.minimized?open(w.id):active===w.id?minimize(w.id):open(w.id)}>{w.id==="studio"?<Sparkles size={15}/>:w.id==="library"?<Library size={15}/>:w.id==="browser"?<Globe2 size={15}/>:<Terminal size={15}/>}<span>{w.title}</span></button>)}</div><div className="task-status"><span className="live-dot"/>{busy?"AGENT WORKING":"ALL SYSTEMS IDLE"}<span className="task-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div></div>
+      </section>
+    </main>
+    <footer className="statusbar"><span><span className="live-dot"/> CONNECTED</span><span>{profile?.plan_tier==="trial"?`TRIAL · ${trialDays} DAYS LEFT`:String(profile?.plan_tier??"ACCOUNT")}</span><span>{remaining} RUN CREDITS</span><span className="status-right">AETHER DESK / 0.1.0</span></footer>
+  </div>;
+}
