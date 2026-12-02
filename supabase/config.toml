@@ -1,0 +1,7 @@
+project_id = "aether-desk"
+
+[functions.process-agent-jobs]
+verify_jwt = false
+
+[functions.billing-webhook]
+verify_jwt = false
